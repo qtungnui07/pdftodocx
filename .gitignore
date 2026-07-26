@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Môi trường & bí mật
+.env
+
+# Dữ liệu runtime
+uploads/*
+!uploads/.gitkeep
+outputs/*
+!outputs/.gitkeep
+temp/*
+!temp/.gitkeep
+
+# Tài liệu thử nghiệm cá nhân (không đưa lên repo)
+test/
+
+# IDE
+.vscode/
+.idea/

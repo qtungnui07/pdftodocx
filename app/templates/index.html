@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF/Image to Editable DOCX — Chuyển đề thi sang Word</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="logo">📄→📝</span>
+      <div>
+        <h1>Chuyển đề thi sang Word</h1>
+        <p class="tagline">Dành cho thầy cô: tải đề PDF hoặc ảnh chụp lên, nhận về file Word sửa được ngay</p>
+      </div>
+    </div>
+  </header>
+
+  <div id="key-banner" class="banner hidden">
+    ⚠️ Hệ thống chưa được cấu hình khóa Gemini. Vui lòng mở file <code>.env</code>, điền
+    <code>GEMINI_API_KEY</code> rồi khởi động lại (xem hướng dẫn trong README.md).
+  </div>
+
+  <main class="container">
+
+    <!-- ============ MÀN HÌNH CHÍNH ============ -->
+    <section id="setup-view">
+      <div class="card">
+        <h2 class="step-title"><span class="step-num">1</span> Chọn tài liệu</h2>
+        <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Chọn hoặc kéo thả file">
+          <div class="dropzone-icon">📎</div>
+          <p class="dropzone-title">Kéo thả file vào đây hoặc bấm để chọn</p>
+          <p class="dropzone-hint">Nhận <strong>1 file PDF</strong> hoặc <strong>nhiều ảnh chụp</strong> (PNG, JPG, WEBP) — mỗi ảnh là một trang</p>
+          <input type="file" id="file-input" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple hidden>
+        </div>
+        <ul id="file-list" class="file-list"></ul>
+      </div>
+
+      <div class="card">
+        <h2 class="step-title"><span class="step-num">2</span> Chọn kiểu trình bày</h2>
+        <div class="layout-choices">
+          <label class="layout-card">
+            <input type="radio" name="layout" value="original" checked>
+            <span class="layout-card-body">
+              <span class="layout-icon">📑</span>
+              <strong>Giống bản gốc</strong>
+              <small>Mỗi trang tài liệu là một trang Word, giữ ngắt trang</small>
+            </span>
+          </label>
+          <label class="layout-card">
+            <input type="radio" name="layout" value="compact">
+            <span class="layout-card-body">
+              <span class="layout-icon">📃</span>
+              <strong>Gọn gàng, liền mạch</strong>
+              <small>Nội dung nối tiếp nhau, không để trống trang — tiết kiệm giấy in</small>
+            </span>
+          </label>
+        </div>
+        <label class="checkbox-row big">
+          <input type="checkbox" id="preserve-images" checked>
+          Giữ lại hình vẽ, biểu đồ trong đề
+        </label>
+
+        <details class="advanced">
+          <summary>Tùy chọn nâng cao (thường không cần chỉnh)</summary>
+          <label class="option-row">
+            <span>Model Gemini</span>
+            <select id="model">
+              <option value="">Mặc định</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (nhanh)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (chính xác hơn, chậm)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (rẻ nhất)</option>
+            </select>
+          </label>
+          <label class="checkbox-row"><input type="checkbox" id="use-text-layer" checked> Tận dụng chữ có sẵn trong PDF (nhanh và chính xác hơn)</label>
+          <label class="checkbox-row"><input type="checkbox" id="debug-json"> Lưu dữ liệu phân tích (JSON) để kiểm tra</label>
+        </details>
+      </div>
+
+      <button id="convert-btn" class="convert-btn" disabled>🔄 Chuyển sang Word</button>
+      <div id="error-box" class="error-box hidden"></div>
+    </section>
+
+    <!-- ============ MÀN HÌNH TIẾN TRÌNH ============ -->
+    <section id="progress-view" class="hidden">
+      <div class="card center">
+        <div class="spinner"></div>
+        <h2 id="progress-title">Đang xử lý tài liệu...</h2>
+        <div class="progress-bar"><div id="progress-fill" class="progress-fill"></div></div>
+        <p id="progress-text" class="progress-text">Đang tải file lên...</p>
+        <ol class="progress-steps" id="progress-steps">
+          <li data-step="upload">Tải file lên</li>
+          <li data-step="render">Đọc và tách trang</li>
+          <li data-step="analyze">AI đọc nội dung từng trang</li>
+          <li data-step="build">Tạo file Word</li>
+        </ol>
+        <p class="progress-note">Mỗi trang mất khoảng 10–30 giây. Thầy cô vui lòng giữ trang web mở.</p>
+      </div>
+    </section>
+
+    <!-- ============ MÀN HÌNH HOÀN THÀNH ============ -->
+    <section id="done-view" class="hidden">
+      <div class="card center">
+        <div class="done-icon">✅</div>
+        <h2>Chuyển đổi thành công!</h2>
+        <p id="done-filename" class="done-filename"></p>
+        <a id="download-btn" class="download-btn" href="#" download>⬇️ Tải file Word về máy</a>
+        <button id="again-btn" class="again-btn">Chuyển file khác</button>
+        <p class="progress-note">Mẹo: mở file bằng Microsoft Word, công thức toán sửa được trực tiếp bằng Equation.</p>
+      </div>
+    </section>
+
+    <!-- ============ LỊCH SỬ ============ -->
+    <section id="history-section" class="hidden">
+      <div class="card">
+        <div class="history-head">
+          <h2>🕘 File đã chuyển gần đây</h2>
+          <button id="clear-history" class="link-btn">Xóa lịch sử</button>
+        </div>
+        <ul id="history-list" class="history-list"></ul>
+        <p class="history-note">Link tải có hiệu lực trong 24 giờ và khi máy chủ đang chạy.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <p>⚠️ Nội dung tài liệu được gửi đến Google Gemini để phân tích — không dùng cho tài liệu mật.
+    Kết quả AI có thể sai sót, thầy cô nên rà soát lại trước khi sử dụng.</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
